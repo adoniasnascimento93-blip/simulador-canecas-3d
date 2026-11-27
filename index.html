@@ -298,6 +298,11 @@
       <input type="color" id="mug-color" value="#ffffff">
     </div>
 
+    <div class="control-group">
+      <label for="bg-color">COR DO FUNDO:</label>
+      <input type="color" id="bg-color" value="#121212">
+    </div>
+
     <button id="btn-share" class="btn-share">🔗 COPIAR LINK PARA CLIENTE</button>
 
     <div class="instructions">
@@ -371,6 +376,9 @@
     controls.maxDistance = 8;
     controls.target.set(0, 0, 0);
     controls.enablePan = false;
+    // Impede girar a câmera para ver o fundo (sem trabalho) ou direto de cima
+    controls.minPolarAngle = Math.PI * 0.18;
+    controls.maxPolarAngle = Math.PI * 0.82;
 
     function updateResponsiveCamera() {
       const aspect = container.clientWidth / container.clientHeight;
@@ -463,10 +471,27 @@
     outerMesh.rotation.y = Math.PI / 2;
     mugGroup.add(outerMesh);
 
-    const innerGeo = new THREE.CylinderGeometry(radius - 0.08, radius - 0.08, height - 0.08, 64, 1, false);
-    innerGeo.translate(0, 0.04, 0);
+    // Parede interna ABERTA (sem tampa no topo) para revelar a cavidade real da caneca
+    const innerHeight = height - 0.15;
+    const innerGeo = new THREE.CylinderGeometry(radius - 0.05, radius - 0.05, innerHeight, 64, 1, true);
+    innerGeo.translate(0, 0.075, 0); // alinha o topo da parede interna com a borda da caneca
     const innerMesh = new THREE.Mesh(innerGeo, ceramicMaterial);
     mugGroup.add(innerMesh);
+
+    // Fundo INTERNO (o "chão" onde o líquido fica), um pouco abaixo da borda, criando profundidade real
+    const innerFloorGeo = new THREE.CircleGeometry(radius - 0.05, 64);
+    innerFloorGeo.rotateX(-Math.PI / 2); // normal voltada para cima, visível ao olhar de cima para dentro
+    innerFloorGeo.translate(0, -height / 2 + 0.15, 0);
+    const innerFloorMesh = new THREE.Mesh(innerFloorGeo, ceramicMaterial);
+    mugGroup.add(innerFloorMesh);
+
+    // Fundo sólido da caneca (fecha o tubo externo, que é aberto nas duas pontas)
+    const bottomCapGeo = new THREE.CircleGeometry(radius, 64);
+    bottomCapGeo.rotateX(Math.PI / 2);
+    bottomCapGeo.translate(0, -height / 2, 0);
+    ceramicMaterial.side = THREE.DoubleSide; // garante que o fundo fique visível mesmo se a câmera inclinar
+    const bottomCapMesh = new THREE.Mesh(bottomCapGeo, ceramicMaterial);
+    mugGroup.add(bottomCapMesh);
 
     const rimGeo = new THREE.TorusGeometry(radius - 0.04, 0.04, 16, 64);
     rimGeo.rotateX(Math.PI / 2);
@@ -493,10 +518,16 @@
 
     const paramColor = urlParams.get('color');
     const paramArt = urlParams.get('art');
+    const paramBg = urlParams.get('bg');
 
     if (paramColor) {
       ceramicMaterial.color.set('#' + paramColor);
       document.getElementById('mug-color').value = '#' + paramColor;
+    }
+
+    if (paramBg) {
+      scene.background.set('#' + paramBg);
+      document.getElementById('bg-color').value = '#' + paramBg;
     }
 
     if (paramArt) {
@@ -535,12 +566,17 @@
       updateTextureCanvas(currentImage, colorValue);
     });
 
+    document.getElementById('bg-color').addEventListener('input', function(e) {
+      scene.background.set(e.target.value);
+    });
+
     // 8. Botão de Compartilhamento em HD
     const btnShare = document.getElementById('btn-share');
 
     btnShare.addEventListener('click', async function() {
       const colorClean = document.getElementById('mug-color').value.replace('#', '');
-      let shareUrl = window.location.origin + window.location.pathname + `?view=1&color=${colorClean}`;
+      const bgClean = document.getElementById('bg-color').value.replace('#', '');
+      let shareUrl = window.location.origin + window.location.pathname + `?view=1&color=${colorClean}&bg=${bgClean}`;
 
       if (currentImage) {
         btnShare.disabled = true;
